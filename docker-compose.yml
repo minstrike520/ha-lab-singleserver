@@ -1,0 +1,41 @@
+
+
+services:
+  # HAProxy 核心
+  haproxy:
+    image: haproxy:2.8
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8404:8404"
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks:
+      - app_net
+
+  # API 服務
+  api-app:
+    image: node:18-alpine
+    command: ["node", "-e", "const http = require('http'); http.createServer((req, res) => res.end('API Response')).listen(3000)"]
+    networks:
+      - app_net
+
+  # Web 服務 - 藍色 (目前版本)
+  web-blue:
+    image: nginx:alpine
+    volumes:
+      - ./blue_content:/usr/share/nginx/html:ro
+    networks:
+      - app_net
+
+  # Web 服務 - 綠色 (新版本)
+  web-green:
+    image: nginx:alpine
+    volumes:
+      - ./green_content:/usr/share/nginx/html:ro
+    networks:
+      - app_net
+
+networks:
+  app_net:
+    driver: bridge
