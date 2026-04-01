@@ -11,12 +11,13 @@
 
 ## **2\. HAProxy 核心設定檔 (haproxy.cfg)**
 
+```
 global  
     log /dev/log local0  
     log /dev/log local1 notice  
     maxconn 2000  
-    \# SSL 憑證存放路徑 (請更換為實際路徑)  
-    \# tune.ssl.default-dh-param 2048
+    # SSL 憑證存放路徑 (請更換為實際路徑)  
+    # tune.ssl.default-dh-param 2048
 
 defaults  
     log     global  
@@ -27,97 +28,100 @@ defaults
     timeout client  50000  
     timeout server  50000
 
-\# \--- 狀態統計頁面 \---  
+# --- 狀態統計頁面 ---  
 listen stats  
-    bind \*:8404  
+    bind *:8404  
     stats enable  
     stats uri /monitor  
     stats refresh 5s  
     stats admin if LOCALHOST
 
-\# \--- 主要流量入口 (Frontend) \---  
-frontend main\_gateway  
-    bind \*:80  
-    \# 自動將 HTTP 轉向 HTTPS (若已配置 SSL)  
-    \# redirect scheme https code 301 if \!{ ssl\_fc }  
+# --- 主要流量入口 (Frontend) ---  
+frontend main_gateway  
+    bind *:80  
+    # 自動將 HTTP 轉向 HTTPS (若已配置 SSL)  
+    # redirect scheme https code 301 if !{ ssl_fc }  
       
-    \# SSL 配置範例 (需有 .pem 檔案)  
-    \# bind \*:443 ssl crt /etc/ssl/certs/mysite.pem
+    # SSL 配置範例 (需有 .pem 檔案)  
+    # bind *:443 ssl crt /etc/ssl/certs/mysite.pem
 
-    \# 1\. 限流邏輯 (Rate Limiting)  
-    \# 建立一個 Table 紀錄 IP，每 10 秒為一個週期  
-    stick-table type ip size 100k expire 30s store http\_req\_rate(10s)  
-    \# 如果 10 秒內請求超過 100 次，暫時封鎖 (回傳 429\)  
+    # 1. 限流邏輯 (Rate Limiting)  
+    # 建立一個 Table 紀錄 IP，每 10 秒為一個週期  
+    stick-table type ip size 100k expire 30s store http_req_rate(10s)  
+    # 如果 10 秒內請求超過 100 次，暫時封鎖 (回傳 429)  
     http-request track-sc0 src  
-    http-request deny deny\_status 429 if { sc0\_http\_req\_rate(main\_gateway) gt 100 }
+    http-request deny deny_status 429 if { sc0_http_req_rate(main_gateway) gt 100 }
 
-    \# 2\. 服務分流 ACL  
-    acl is\_api path\_beg /api  
+    # 2. 服務分流 ACL  
+    acl is_api path_beg /api  
       
-    \# 導向不同後端  
-    use\_backend api\_service if is\_api  
-    default\_backend web\_cluster
+    # 導向不同後端  
+    use_backend api_service if is_api  
+    default_backend web_cluster
 
-\# \--- API 服務後端 \---  
-backend api\_service  
+# --- API 服務後端 ---  
+backend api_service  
     balance roundrobin  
-    \# 這裡的 'api\_app' 是 Docker 內部的容器名稱  
-    server api\_1 api\_app:3000 check
+    # 這裡的 'api_app' 是 Docker 內部的容器名稱  
+    server api_1 api_app:3000 check
 
-\# \--- Web 服務後端 (藍綠部署) \---  
-backend web\_cluster  
+# --- Web 服務後端 (藍綠部署) ---  
+backend web_cluster  
     balance roundrobin  
     option httpchk GET /health  
       
-    \# 藍綠部署控制：  
-    \# 正常時：blue 權重 100, green 權重 0  
-    \# 切換時：修改權重或使用 'maintenance' 模式  
-    server web\_blue  web\_blue:80  check weight 100  
-    server web\_green web\_green:80 check weight 0
+    # 藍綠部署控制：  
+    # 正常時：blue 權重 100, green 權重 0  
+    # 切換時：修改權重或使用 'maintenance' 模式  
+    server web_blue  web_blue:80  check weight 100  
+    server web_green web_green:80 check weight 0
+```
 
 ## **3\. Docker Compose 部署檔 (docker-compose.yml)**
 
+```yaml
 version: '3.8'
 
 services:  
-  \# HAProxy 核心  
+  # HAProxy 核心  
   haproxy:  
     image: haproxy:2.8  
     ports:  
-      \- "80:80"  
-      \- "443:443"  
-      \- "8404:8404"  
+      - "80:80"  
+      - "443:443"  
+      - "8404:8404"  
     volumes:  
-      \- ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro  
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro  
     networks:  
-      \- app\_net
+      - app_net
 
-  \# API 服務  
-  api\_app:  
+  # API 服務  
+  api_app:  
     image: node:18-alpine  
-    command: \["node", "-e", "const http \= require('http'); http.createServer((req, res) \=\> res.end('API Response')).listen(3000)"\]  
+    command: ["node", "-e", "const http = require('http'); http.createServer((req, res) => res.end('API Response')).listen(3000)"]  
     networks:  
-      \- app\_net
+      - app_net
 
-  \# Web 服務 \- 藍色 (目前版本)  
-  web\_blue:  
+  # Web 服務 - 藍色 (目前版本)  
+  web_blue:  
     image: nginx:alpine  
     volumes:  
-      \- ./blue\_content:/usr/share/nginx/html:ro  
+      - ./blue_content:/usr/share/nginx/html:ro  
     networks:  
-      \- app\_net
+      - app_net
 
-  \# Web 服務 \- 綠色 (新版本)  
-  web\_green:  
+  # Web 服務 - 綠色 (新版本)  
+  web_green:  
     image: nginx:alpine  
     volumes:  
-      \- ./green\_content:/usr/share/nginx/html:ro  
+      - ./green_content:/usr/share/nginx/html:ro  
     networks:  
-      \- app\_net
+      - app_net
 
 networks:  
-  app\_net:  
+  app_net:  
     driver: bridge
+```
 
 ## **4\. 實作指南**
 
